@@ -20,7 +20,6 @@ fi
 
 CUTOFF="$(date -u -d "-$DAYS days" +%s)"
 
-runs="$(gh run list --repo Darkstar085/Wallpapers --limit 1000 --json databaseId,createdAt,name)"
 while IFS=$'\t' read -r id created name; do
   [[ -z "$id" ]] && continue
   ts="$(date -u -d "$created" +%s)"
@@ -33,7 +32,7 @@ while IFS=$'\t' read -r id created name; do
       fi
     fi
   fi
-done < <(python -c 'import json,sys; [(print(r["databaseId"],r["createdAt"],r["name"],sep="\t")) for r in json.load(sys.stdin)]' <<< "$runs")
+done < <(gh run list --repo Darkstar085/Wallpapers --limit 1000 --json databaseId,createdAt,name --jq '.[] | [.databaseId, .createdAt, .name] | @tsv')
 
 if (( DRY_RUN )); then
   echo "Would clear GitHub Actions caches after run cleanup."
