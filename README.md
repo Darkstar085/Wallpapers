@@ -125,17 +125,17 @@ api/
 |---|---:|---:|
 | Mobile/Abstract | 29 | 37.8 MB |
 | Mobile/Animals | 6 | 10.5 MB |
-| Mobile/Anime | 47 | 56.6 MB |
+| Mobile/Anime | 48 | 56.7 MB |
 | Mobile/Black | 14 | 19.5 MB |
-| Mobile/Cars | 6 | 5.6 MB |
-| Mobile/Flowers | 24 | 36.5 MB |
+| Mobile/Cars | 7 | 6.1 MB |
+| Mobile/Flowers | 26 | 38.3 MB |
 | Mobile/Gods | 12 | 5.6 MB |
-| Mobile/Landscape | 5 | 9.3 MB |
+| Mobile/Landscape | 6 | 12.7 MB |
 | Mobile/Minimal | 4 | 5.8 MB |
-| Mobile/Misc | 11 | 26.2 MB |
+| Mobile/Misc | 12 | 29.1 MB |
 | Mobile/Scenery | 14 | 30.8 MB |
 | Mobile/Space | 7 | 25.0 MB |
-| **Total** | **179** | **269.1 MB** |
+| **Total** | **185** | **277.9 MB** |
 
 <!-- WALLPAPER-STATS:END -->
 
