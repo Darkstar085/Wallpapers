@@ -59,12 +59,13 @@ def read_image(path: Path) -> tuple[int, int, str]:
         raise ValueError(f"file exceeds {MAX_FILE_SIZE // (1024 * 1024)} MiB")
     try:
         with Image.open(path) as image:
+            image.verify()
+        with Image.open(path) as image:
             fmt = (image.format or path.suffix.lstrip(".")).lower()
             orientation = image.getexif().get(0x0112, 1)
             width, height = image.size
             if orientation in {5, 6, 7, 8}:
                 width, height = height, width
-            image.verify()
     except (UnidentifiedImageError, OSError) as exc:
         raise ValueError(f"invalid image: {exc}") from exc
     if width < MIN_WIDTH or height < MIN_HEIGHT:
