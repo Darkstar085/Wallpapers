@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import re
 import subprocess
@@ -15,12 +16,14 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 
 ROOTS = ("Mobile",)
 EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+FORMAT_EXTENSIONS = {"jpeg": ".jpg", "png": ".png", "webp": ".webp"}
 MAX_FILE_SIZE = 50 * 1024 * 1024
 MIN_WIDTH = 720
 MIN_HEIGHT = 720
 CATALOG_VERSION = 1
 REPO = "Darkstar085/Wallpapers"
 BRANCH = "main"
+_SHA_CACHE: dict[tuple[Path, int, int], str] = {}
 
 
 def run(*args: str) -> str:
@@ -56,8 +59,11 @@ def read_image(path: Path) -> tuple[int, int, str]:
         raise ValueError(f"file exceeds {MAX_FILE_SIZE // (1024 * 1024)} MiB")
     try:
         with Image.open(path) as image:
-            width, height = image.size
             fmt = (image.format or path.suffix.lstrip(".")).lower()
+            orientation = image.getexif().get(0x0112, 1)
+            width, height = image.size
+            if orientation in {5, 6, 7, 8}:
+                width, height = height, width
             image.verify()
     except (UnidentifiedImageError, OSError) as exc:
         raise ValueError(f"invalid image: {exc}") from exc
@@ -67,11 +73,17 @@ def read_image(path: Path) -> tuple[int, int, str]:
 
 
 def content_sha(path: Path) -> str:
+    stat = path.stat()
+    key = (path, stat.st_mtime_ns, stat.st_size)
+    if key in _SHA_CACHE:
+        return _SHA_CACHE[key]
     h = hashlib.sha256()
     with path.open("rb") as fh:
         for chunk in iter(lambda: fh.read(1024 * 1024), b""):
             h.update(chunk)
-    return h.hexdigest()
+    digest = h.hexdigest()
+    _SHA_CACHE[key] = digest
+    return digest
 
 
 def slug(category: str) -> str:
@@ -80,14 +92,18 @@ def slug(category: str) -> str:
 
 
 def git_added_paths(commit: str) -> list[Path]:
-    try:
-        parent = run("git", "rev-parse", f"{commit}^")
-    except subprocess.CalledProcessError:
-        parent = ""
-    if parent:
+    base = os.environ.get("GITHUB_BEFORE", "").strip()
+    if base and set(base) == {"0"}:
+        base = ""
+    if not base:
+        try:
+            base = run("git", "rev-parse", f"{commit}^")
+        except subprocess.CalledProcessError:
+            base = ""
+    if base:
         output = run(
             "git", "diff-tree", "--no-commit-id", "--name-status", "-r", "-M",
-            parent, commit,
+            base, commit,
         )
     else:
         output = run(
@@ -105,17 +121,24 @@ def git_added_paths(commit: str) -> list[Path]:
 
 
 
-def canonical_name(path: Path, digest: str) -> str:
-    return f"{slug(path.parts[1])}-{digest[:8]}{path.suffix.lower()}"
+def canonical_ext(path: Path, fmt: str | None = None) -> str:
+    if fmt and fmt in FORMAT_EXTENSIONS:
+        return FORMAT_EXTENSIONS[fmt]
+    return path.suffix.lower()
 
 
-def allocate_name(path: Path, digest: str) -> Path:
-    candidate = path.with_name(canonical_name(path, digest))
+def canonical_name(path: Path, digest: str, fmt: str | None = None) -> str:
+    return f"{slug(path.parts[1])}-{digest[:8]}{canonical_ext(path, fmt)}"
+
+
+def allocate_name(path: Path, digest: str, fmt: str | None = None) -> Path:
+    ext = canonical_ext(path, fmt)
+    candidate = path.with_name(canonical_name(path, digest, fmt))
     if candidate == path or not candidate.exists():
         return candidate
     index = 2
     while True:
-        candidate = path.with_name(f"{slug(path.parts[1])}-{digest[:8]}-{index}{path.suffix.lower()}")
+        candidate = path.with_name(f"{slug(path.parts[1])}-{digest[:8]}-{index}{ext}")
         if not candidate.exists():
             return candidate
         index += 1
@@ -123,27 +146,29 @@ def allocate_name(path: Path, digest: str) -> Path:
 
 def optimize_new_image(path: Path) -> None:
     original_size = path.stat().st_size
-    suffix = path.suffix.lower()
     with Image.open(path) as source:
+        fmt = (source.format or "").lower()
+        ext = FORMAT_EXTENSIONS.get(fmt, path.suffix.lower())
+        transposed = source.getexif().get(0x0112, 1) != 1
         image = ImageOps.exif_transpose(source)
-        if suffix in {".jpg", ".jpeg"}:
+        if ext in {".jpg", ".jpeg"}:
             image = image.convert("RGB")
             save_kwargs = {"format": "JPEG", "quality": 90, "optimize": True, "progressive": True}
-        elif suffix == ".png":
+        elif ext == ".png":
             if image.mode not in {"1", "L", "LA", "RGB", "RGBA", "P", "I", "I;16"}:
                 image = image.convert("RGBA")
             save_kwargs = {"format": "PNG", "optimize": True}
-        elif suffix == ".webp":
+        elif ext == ".webp":
             if image.mode not in {"RGB", "RGBA"}:
                 image = image.convert("RGBA" if "A" in image.getbands() else "RGB")
             save_kwargs = {"format": "WEBP", "quality": 90, "method": 6}
         else:
             return
-        with NamedTemporaryFile(dir=path.parent, suffix=suffix, delete=False) as tmp:
+        with NamedTemporaryFile(dir=path.parent, suffix=ext, delete=False) as tmp:
             temp_path = Path(tmp.name)
         try:
             image.save(temp_path, **save_kwargs)
-            if temp_path.stat().st_size < original_size:
+            if transposed or temp_path.stat().st_size < original_size:
                 temp_path.replace(path)
             else:
                 temp_path.unlink(missing_ok=True)
@@ -181,10 +206,10 @@ def detect_duplicates(files: list[Path]) -> None:
 
 def process_path(original: Path) -> Path:
     validate_path(original)
-    read_image(original)
+    _, _, fmt = read_image(original)
     path = original
     original_digest = content_sha(path)
-    already_canonical = path.name == canonical_name(path, original_digest)
+    already_canonical = path.name == canonical_name(path, original_digest, fmt)
 
     before = path.stat().st_size
     optimize_new_image(path)
@@ -196,7 +221,7 @@ def process_path(original: Path) -> Path:
         return path
 
     digest = content_sha(path)
-    target = allocate_name(path, digest)
+    target = allocate_name(path, digest, fmt)
     if target != path:
         log(f"Renaming {path} -> {target}")
         path.rename(target)
@@ -206,7 +231,14 @@ def process_path(original: Path) -> Path:
 
 def process_pending() -> None:
     files = image_files()
-    pending = [p for p in files if p.name != canonical_name(p, content_sha(p))]
+    pending = []
+    for p in files:
+        try:
+            _, _, fmt = read_image(p)
+        except ValueError:
+            fmt = None
+        if p.name != canonical_name(p, content_sha(p), fmt):
+            pending.append(p)
     log(f"Found {len(pending)} wallpaper(s) pending rename.")
     for index, original in enumerate(pending, 1):
         log(f"Processing [{index}/{len(pending)}] {original}")
@@ -239,6 +271,7 @@ def build_catalog() -> dict:
         validate_path(path)
         width, height, image_format = read_image(path)
         relative = path.as_posix()
+        gcd = math.gcd(width, height)
         wallpapers.append({
             "id": content_sha(path)[:16],
             "title": path.stem.replace("-", " ").replace("_", " ").strip(),
@@ -246,7 +279,7 @@ def build_catalog() -> dict:
             "device": path.parts[0].lower(),
             "width": width,
             "height": height,
-            "aspect_ratio": f"{width}:{height}",
+            "aspect_ratio": f"{width // gcd}:{height // gcd}",
             "orientation": "landscape" if width > height else "portrait" if height > width else "square",
             "format": image_format,
             "path": relative,
