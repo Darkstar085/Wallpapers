@@ -351,7 +351,7 @@ def build_message(added: list[Path]) -> str:
         for path in added:
             by_category.setdefault(path.parts[1], []).append(path)
         total = len(added)
-        subject = f"chore: add {total} wallpaper{'s' if total != 1 else ''}"
+        subject = f"chore(wallpapers): add {total} wallpaper{'s' if total != 1 else ''}"
         for category, paths in sorted(by_category.items()):
             lines.append(f"- Add {len(paths)} wallpaper{'s' if len(paths) != 1 else ''} to {category}.")
             for path in paths:
@@ -362,7 +362,7 @@ def build_message(added: list[Path]) -> str:
                 except (ValueError, FileNotFoundError):
                     pass
     else:
-        subject = "chore: update wallpaper collection"
+        subject = "chore(wallpapers): update wallpaper collection"
         lines.append("- Normalize filenames and optimize images without changing their original formats.")
         lines.append("- Refresh collection metadata and folder statistics.")
     lines.append("")
@@ -383,15 +383,14 @@ def main() -> int:
     commit = os.environ.get("GITHUB_SHA", "HEAD")
     log(f"Starting '{args.command}' for commit {commit}")
     if args.command == "process":
-        added = git_added_paths(commit)
-        process_new(commit)
+        processed = process_new(commit)
         process_pending()
         validate_all()
         detect_duplicates(image_files())
         write_catalog(Path("api/wallpapers.json"))
         update_readme()
         Path(".wallpaper-commit-message").write_text(
-            build_message(added) + "\n",
+            build_message(processed) + "\n",
             encoding="utf-8",
         )
         log("Wallpaper processing complete.")
