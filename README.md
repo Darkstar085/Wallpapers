@@ -123,7 +123,7 @@ api/
 
 | Folder | Files | Size |
 |---|---:|---:|
-| Mobile/Abstract | 26 | 31.8 MB |
+| Mobile/Abstract | 26 | 31.7 MB |
 | Mobile/Animals | 2 | 5.1 MB |
 | Mobile/Anime | 45 | 51.2 MB |
 | Mobile/Black | 14 | 19.5 MB |
@@ -135,7 +135,7 @@ api/
 | Mobile/Misc | 10 | 26.0 MB |
 | Mobile/Scenery | 14 | 30.8 MB |
 | Mobile/Space | 7 | 25.0 MB |
-| **Total** | **166** | **248.1 MB** |
+| **Total** | **166** | **247.9 MB** |
 
 <!-- WALLPAPER-STATS:END -->
 
