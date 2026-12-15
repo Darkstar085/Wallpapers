@@ -178,32 +178,165 @@ def optimize_new_image(path: Path) -> None:
 
 
 
-def validate_all() -> None:
+def scan_collection() -> tuple[dict, list[tuple[str, int, int]]]:
     files = image_files()
-    log(f"Validating {len(files)} wallpaper(s)...")
+    log(f"Scanning {len(files)} wallpaper(s)...")
     if not files:
         raise SystemExit("No wallpapers found.")
-    errors = []
+    errors: list[str] = []
+    seen: dict[str, Path] = {}
+    wallpapers: list[dict] = []
+    stats: dict[str, list[int]] = defaultdict(lambda: [0, 0])
     for index, path in enumerate(files, 1):
-        log(f"Validating [{index}/{len(files)}] {path}")
+        log(f"Scanning [{index}/{len(files)}] {path}")
         try:
             validate_path(path)
-            read_image(path)
+            width, height, image_format = read_image(path)
         except ValueError as exc:
             errors.append(str(exc))
-    if errors:
-        raise SystemExit("Wallpaper validation failed:\n" + "\n".join(f"- {e}" for e in errors))
-
-
-def detect_duplicates(files: list[Path]) -> None:
-    log(f"Checking {len(files)} wallpaper(s) for duplicates...")
-    seen: dict[str, Path] = {}
-    for index, path in enumerate(files, 1):
-        log(f"Duplicate check [{index}/{len(files)}] {path}")
+            continue
         digest = content_sha(path)
         if digest in seen and seen[digest] != path:
             raise SystemExit(f"Duplicate wallpaper detected: {path} matches {seen[digest]}")
         seen[digest] = path
+        size = path.stat().st_size
+        category = path.parts[1]
+        stats[category][0] += 1
+        stats[category][1] += size
+        relative = path.as_posix()
+        gcd = math.gcd(width, height)
+        wallpapers.append({
+            "id": digest[:16],
+            "title": path.stem.replace("-", " ").replace("_", " ").strip(),
+            "category": category,
+            "device": path.parts[0].lower(),
+            "width": width,
+            "height": height,
+            "aspect_ratio": f"{width // gcd}:{height // gcd}",
+            "orientation": "landscape" if width > height else "portrait" if height > width else "square",
+            "format": image_format,
+            "path": relative,
+            "url": f"https://raw.githubusercontent.com/{REPO}/{BRANCH}/{relative}",
+            "filename": path.name,
+            "file_size_bytes": size,
+        })
+    if errors:
+        raise SystemExit("Wallpaper validation failed:\n" + "\n".join(f"- {e}" for e in errors))
+    folder_stats = [(category, values[0], values[1]) for category, values in sorted(stats.items())]
+    return {"version": CATALOG_VERSION, "wallpapers": wallpapers}, folder_stats
+
+
+def write_catalog(output: Path, catalog: dict) -> None:
+    log("Generating Mobile wallpaper catalogue...")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(
+        json.dumps(catalog, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    log(f"Catalogue written to {output}")
+
+
+def format_size(size: int) -> str:
+    value = float(size)
+    for unit in ("B", "KB", "MB", "GB"):
+        if value < 1024 or unit == "GB":
+            return f"{value:.1f} {unit}"
+        value /= 1024
+    return f"{value:.1f} GB"
+
+
+def update_readme(stats: list[tuple[str, int, int]]) -> None:
+    readme = Path("README.md")
+    text = readme.read_text(encoding="utf-8") if readme.exists() else "# Wallpapers\n"
+    begin = "<!-- WALLPAPER-STATS:START -->"
+    finish = "<!-- WALLPAPER-STATS:END -->"
+    rows = ["## 📊 Collection Stats", "", "| Folder | Files | Size |", "|---|---:|---:|"]
+    total_files = 0
+    total_size = 0
+    for category, count, size in stats:
+        rows.append(f"| Mobile/{category} | {count} | {format_size(size)} |")
+        total_files += count
+        total_size += size
+    rows.append(f"| **Total** | **{total_files}** | **{format_size(total_size)}** |")
+    block = begin + "\n" + "\n".join(rows) + "\n\n" + finish
+    if begin in text and finish in text:
+        before = text.split(begin, 1)[0].rstrip()
+        after = text.split(finish, 1)[1].lstrip()
+        text = before + "\n\n" + block + ("\n\n" + after if after else "\n")
+    else:
+        text = text.rstrip() + "\n\n" + block + "\n"
+    readme.write_text(text, encoding="utf-8")
+    log(f"README updated with {len(stats)} folder stats.")
+
+
+def build_message(added: list[Path], stats: list[tuple[str, int, int]]) -> str:
+    lines: list[str] = []
+    if added:
+        by_category: dict[str, list[Path]] = {}
+        for path in added:
+            by_category.setdefault(path.parts[1], []).append(path)
+        total = len(added)
+        subject = f"chore(wallpapers): add {total} wallpaper{'s' if total != 1 else ''}"
+        for category, paths in sorted(by_category.items()):
+            lines.append(f"- Add {len(paths)} wallpaper{'s' if len(paths) != 1 else ''} to {category}.")
+            for path in paths:
+                try:
+                    width, height, _ = read_image(path)
+                    mb = path.stat().st_size / (1024 * 1024)
+                    lines.append(f"  - {path.name} · {width}x{height} · {mb:.1f} MB")
+                except (ValueError, FileNotFoundError):
+                    pass
+    else:
+        subject = "chore(wallpapers): update wallpaper collection"
+        lines.append("- Normalize filenames and optimize images without changing their original formats.")
+        lines.append("- Refresh collection metadata and folder statistics.")
+    lines.append("")
+    lines.append("Folder stats:")
+    for category, count, size in stats:
+        lines.append(f"- {category}: {count} files · {format_size(size)}")
+    lines.extend(["", "Signed-off-by: S I P U N <sipunkumar85@gmail.com>"])
+    return subject + "\n\n" + "\n".join(lines)
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("process")
+    sub.add_parser("repair")
+    sub.add_parser("catalog")
+    sub.add_parser("validate")
+    args = parser.parse_args()
+    commit = os.environ.get("GITHUB_SHA", "HEAD")
+    log(f"Starting '{args.command}' for commit {commit}")
+    if args.command == "process":
+        processed = process_new(commit)
+        process_pending()
+        catalog, stats = scan_collection()
+        write_catalog(Path("api/wallpapers.json"), catalog)
+        update_readme(stats)
+        Path(".wallpaper-commit-message").write_text(
+            build_message(processed, stats) + "\n",
+            encoding="utf-8",
+        )
+        log("Wallpaper processing complete.")
+    elif args.command == "repair":
+        process_pending()
+        catalog, stats = scan_collection()
+        write_catalog(Path("api/wallpapers.json"), catalog)
+        update_readme(stats)
+        Path(".wallpaper-commit-message").write_text(
+            build_message([], stats) + "\n",
+            encoding="utf-8",
+        )
+        log("Wallpaper repair complete.")
+    elif args.command == "catalog":
+        catalog, _ = scan_collection()
+        write_catalog(Path("api/wallpapers.json"), catalog)
+        log("Catalogue command complete.")
+    else:
+        scan_collection()
+        log("Validation complete.")
+    return 0
+
 
 def process_path(original: Path) -> Path:
     validate_path(original)
@@ -253,169 +386,6 @@ def process_new(commit: str) -> list[Path]:
         log(f"Processing new [{index}/{len(added)}] {original}")
         changed.append(process_path(original))
     return changed
-
-def catalog_files() -> list[Path]:
-    if not Path("Mobile").is_dir():
-        return []
-    return sorted(
-        (p for p in Path("Mobile").rglob("*") if p.is_file() and p.suffix.lower() in EXTENSIONS),
-        key=lambda p: p.as_posix().lower(),
-    )
-
-
-def build_catalog() -> dict:
-    wallpapers = []
-    files = catalog_files()
-    log(f"Building catalogue from {len(files)} Mobile wallpaper(s)...")
-    for index, path in enumerate(files, 1):
-        log(f"Catalogue [{index}/{len(files)}] {path}")
-        validate_path(path)
-        width, height, image_format = read_image(path)
-        relative = path.as_posix()
-        gcd = math.gcd(width, height)
-        wallpapers.append({
-            "id": content_sha(path)[:16],
-            "title": path.stem.replace("-", " ").replace("_", " ").strip(),
-            "category": path.parts[1],
-            "device": path.parts[0].lower(),
-            "width": width,
-            "height": height,
-            "aspect_ratio": f"{width // gcd}:{height // gcd}",
-            "orientation": "landscape" if width > height else "portrait" if height > width else "square",
-            "format": image_format,
-            "path": relative,
-            "url": f"https://raw.githubusercontent.com/{REPO}/{BRANCH}/{relative}",
-            "filename": path.name,
-            "file_size_bytes": path.stat().st_size,
-        })
-    return {"version": CATALOG_VERSION, "wallpapers": wallpapers}
-
-
-def write_catalog(output: Path) -> None:
-    log("Generating Mobile wallpaper catalogue...")
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(
-        json.dumps(build_catalog(), indent=2, ensure_ascii=False) + "\n",
-        encoding="utf-8",
-    )
-    log(f"Catalogue written to {output}")
-
-
-
-def collection_stats() -> list[tuple[str, int, int]]:
-    stats: dict[str, list[int]] = defaultdict(lambda: [0, 0])
-    for path in image_files():
-        category = path.parts[1]
-        stats[category][0] += 1
-        stats[category][1] += path.stat().st_size
-    return [(category, values[0], values[1]) for category, values in sorted(stats.items())]
-
-
-def format_size(size: int) -> str:
-    value = float(size)
-    for unit in ("B", "KB", "MB", "GB"):
-        if value < 1024 or unit == "GB":
-            return f"{value:.1f} {unit}"
-        value /= 1024
-    return f"{value:.1f} GB"
-
-
-def update_readme() -> None:
-    readme = Path("README.md")
-    text = readme.read_text(encoding="utf-8") if readme.exists() else "# Wallpapers\n"
-    begin = "<!-- WALLPAPER-STATS:START -->"
-    finish = "<!-- WALLPAPER-STATS:END -->"
-    rows = ["## 📊 Collection Stats", "", "| Folder | Files | Size |", "|---|---:|---:|"]
-    total_files = 0
-    total_size = 0
-    for category, count, size in collection_stats():
-        rows.append(f"| Mobile/{category} | {count} | {format_size(size)} |")
-        total_files += count
-        total_size += size
-    rows.append(f"| **Total** | **{total_files}** | **{format_size(total_size)}** |")
-    block = begin + "\n" + "\n".join(rows) + "\n\n" + finish
-    if begin in text and finish in text:
-        before = text.split(begin, 1)[0].rstrip()
-        after = text.split(finish, 1)[1].lstrip()
-        text = before + "\n\n" + block + ("\n\n" + after if after else "\n")
-    else:
-        text = text.rstrip() + "\n\n" + block + "\n"
-    readme.write_text(text, encoding="utf-8")
-    log(f"README updated with {len(collection_stats())} folder stats.")
-
-
-def build_message(added: list[Path]) -> str:
-    lines: list[str] = []
-    if added:
-        by_category: dict[str, list[Path]] = {}
-        for path in added:
-            by_category.setdefault(path.parts[1], []).append(path)
-        total = len(added)
-        subject = f"chore(wallpapers): add {total} wallpaper{'s' if total != 1 else ''}"
-        for category, paths in sorted(by_category.items()):
-            lines.append(f"- Add {len(paths)} wallpaper{'s' if len(paths) != 1 else ''} to {category}.")
-            for path in paths:
-                try:
-                    width, height, _ = read_image(path)
-                    mb = path.stat().st_size / (1024 * 1024)
-                    lines.append(f"  - {path.name} · {width}x{height} · {mb:.1f} MB")
-                except (ValueError, FileNotFoundError):
-                    pass
-    else:
-        subject = "chore(wallpapers): update wallpaper collection"
-        lines.append("- Normalize filenames and optimize images without changing their original formats.")
-        lines.append("- Refresh collection metadata and folder statistics.")
-    lines.append("")
-    lines.append("Folder stats:")
-    for category, count, size in collection_stats():
-        lines.append(f"- {category}: {count} files · {format_size(size)}")
-    lines.extend(["", "Signed-off-by: S I P U N <sipunkumar85@gmail.com>"])
-    return subject + "\n\n" + "\n".join(lines)
-
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("process")
-    sub.add_parser("repair")
-    sub.add_parser("catalog")
-    sub.add_parser("validate")
-    args = parser.parse_args()
-    commit = os.environ.get("GITHUB_SHA", "HEAD")
-    log(f"Starting '{args.command}' for commit {commit}")
-    if args.command == "process":
-        processed = process_new(commit)
-        process_pending()
-        validate_all()
-        detect_duplicates(image_files())
-        write_catalog(Path("api/wallpapers.json"))
-        update_readme()
-        Path(".wallpaper-commit-message").write_text(
-            build_message(processed) + "\n",
-            encoding="utf-8",
-        )
-        log("Wallpaper processing complete.")
-    elif args.command == "repair":
-        process_pending()
-        validate_all()
-        detect_duplicates(image_files())
-        write_catalog(Path("api/wallpapers.json"))
-        update_readme()
-        Path(".wallpaper-commit-message").write_text(
-            build_message([]) + "\n",
-            encoding="utf-8",
-        )
-        log("Wallpaper repair complete.")
-    elif args.command == "catalog":
-        validate_all()
-        detect_duplicates(image_files())
-        write_catalog(Path("api/wallpapers.json"))
-        log("Catalogue command complete.")
-    else:
-        validate_all()
-        detect_duplicates(image_files())
-        log("Validation complete.")
-    return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())
