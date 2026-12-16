@@ -15,6 +15,9 @@ from tempfile import NamedTemporaryFile
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 ROOTS = ("Mobile",)
+THUMB_ROOT = Path("Thumbnails")
+THUMB_MAX_WIDTH = 480
+THUMB_QUALITY = 80
 EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 FORMAT_EXTENSIONS = {"jpeg": ".jpg", "png": ".png", "webp": ".webp"}
 MAX_FILE_SIZE = 50 * 1024 * 1024
@@ -178,11 +181,53 @@ def optimize_new_image(path: Path) -> None:
 
 
 
+def thumbnail_path_for(path: Path) -> Path:
+    return THUMB_ROOT / path.with_suffix(".webp")
+
+
+def generate_thumbnail(source: Path, dest: Path) -> None:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with Image.open(source) as raw:
+        image = ImageOps.exif_transpose(raw)
+        if "A" in image.getbands():
+            image = image.convert("RGBA")
+        else:
+            image = image.convert("RGB")
+        width, height = image.size
+        if width > THUMB_MAX_WIDTH:
+            target_height = max(1, round(height * (THUMB_MAX_WIDTH / width)))
+            image = image.resize((THUMB_MAX_WIDTH, target_height), Image.Resampling.LANCZOS)
+        with NamedTemporaryFile(dir=dest.parent, suffix=".webp", delete=False) as tmp:
+            temp_path = Path(tmp.name)
+        try:
+            image.save(temp_path, format="WEBP", quality=THUMB_QUALITY, method=6)
+            temp_path.replace(dest)
+        finally:
+            temp_path.unlink(missing_ok=True)
+
+
+def sync_thumbnails(files: list[Path]) -> None:
+    expected = {thumbnail_path_for(p) for p in files}
+    if THUMB_ROOT.is_dir():
+        for existing in THUMB_ROOT.rglob("*.webp"):
+            if existing not in expected:
+                existing.unlink(missing_ok=True)
+    created = 0
+    for source in files:
+        dest = thumbnail_path_for(source)
+        if not dest.is_file():
+            generate_thumbnail(source, dest)
+            created += 1
+    if created:
+        log(f"Generated {created} thumbnail(s) in {THUMB_ROOT}/.")
+
+
 def scan_collection() -> tuple[dict, list[tuple[str, int, int]]]:
     files = image_files()
     log(f"Scanning {len(files)} wallpaper(s)...")
     if not files:
         raise SystemExit("No wallpapers found.")
+    sync_thumbnails(files)
     errors: list[str] = []
     seen: dict[str, Path] = {}
     wallpapers: list[dict] = []
@@ -204,6 +249,7 @@ def scan_collection() -> tuple[dict, list[tuple[str, int, int]]]:
         stats[category][0] += 1
         stats[category][1] += size
         relative = path.as_posix()
+        thumb_relative = thumbnail_path_for(path).as_posix()
         gcd = math.gcd(width, height)
         wallpapers.append({
             "id": digest[:16],
@@ -217,6 +263,7 @@ def scan_collection() -> tuple[dict, list[tuple[str, int, int]]]:
             "format": image_format,
             "path": relative,
             "url": f"https://raw.githubusercontent.com/{REPO}/{BRANCH}/{relative}",
+            "thumb_url": f"https://raw.githubusercontent.com/{REPO}/{BRANCH}/{thumb_relative}",
             "filename": path.name,
             "file_size_bytes": size,
         })
