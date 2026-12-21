@@ -105,18 +105,18 @@ api/
 
 | Folder | Files | Size |
 |---|---:|---:|
-| Mobile/Abstract | 28 | 44.7 MB |
+| Mobile/Abstract | 28 | 39.8 MB |
 | Mobile/Animals | 11 | 18.2 MB |
 | Mobile/Anime | 38 | 47.5 MB |
 | Mobile/Black | 11 | 14.1 MB |
-| Mobile/Cars | 8 | 7.2 MB |
+| Mobile/Cars | 8 | 7.1 MB |
 | Mobile/Cartoons | 12 | 10.9 MB |
-| Mobile/Flowers | 32 | 55.0 MB |
+| Mobile/Flowers | 32 | 51.1 MB |
 | Mobile/Gods | 12 | 5.6 MB |
-| Mobile/Misc | 9 | 23.4 MB |
+| Mobile/Misc | 9 | 17.6 MB |
 | Mobile/Nature | 26 | 57.2 MB |
-| Mobile/Space | 8 | 29.8 MB |
-| **Total** | **195** | **313.6 MB** |
+| Mobile/Space | 8 | 27.4 MB |
+| **Total** | **195** | **296.6 MB** |
 
 <!-- WALLPAPER-STATS:END -->
 
