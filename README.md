@@ -23,12 +23,11 @@ A growing collection of mobile wallpapers organized into focused categories.
 | 🎌 **Anime** | Anime and animated artwork |
 | 🖤 **Black** | Dark and black-focused wallpapers |
 | 🚗 **Cars** | Automotive wallpapers |
+| 🎬 **Cartoons** | Classic and 3D cartoon characters |
 | 🌸 **Flowers** | Floral and botanical wallpapers |
 | 🛕 **Gods** | Deities and spiritual artwork |
-| 🏔️ **Landscape** | Natural landscapes and wide scenes |
-| ◻️ **Minimal** | Minimal and clean designs |
 | 🧩 **Misc** | Wallpapers outside the main categories |
-| 🌄 **Scenery** | Scenic and environment-focused wallpapers |
+| 🌿 **Nature** | Landscapes, scenery, plants, and skies |
 | 🌌 **Space** | Space, planets, and cosmic artwork |
 
 ## 📱 Mobile
@@ -106,12 +105,11 @@ Mobile/
 ├── Anime/
 ├── Black/
 ├── Cars/
+├── Cartoons/
 ├── Flowers/
 ├── Gods/
-├── Landscape/
-├── Minimal/
 ├── Misc/
-├── Scenery/
+├── Nature/
 └── Space/
 
 api/
@@ -123,19 +121,18 @@ api/
 
 | Folder | Files | Size |
 |---|---:|---:|
-| Mobile/Abstract | 29 | 37.8 MB |
-| Mobile/Animals | 6 | 10.5 MB |
-| Mobile/Anime | 48 | 56.7 MB |
-| Mobile/Black | 14 | 19.5 MB |
-| Mobile/Cars | 7 | 6.1 MB |
-| Mobile/Flowers | 26 | 38.3 MB |
+| Mobile/Abstract | 28 | 44.7 MB |
+| Mobile/Animals | 11 | 18.2 MB |
+| Mobile/Anime | 38 | 47.5 MB |
+| Mobile/Black | 11 | 14.1 MB |
+| Mobile/Cars | 8 | 7.2 MB |
+| Mobile/Cartoons | 12 | 10.9 MB |
+| Mobile/Flowers | 32 | 55.0 MB |
 | Mobile/Gods | 12 | 5.6 MB |
-| Mobile/Landscape | 6 | 12.7 MB |
-| Mobile/Minimal | 4 | 5.8 MB |
-| Mobile/Misc | 12 | 29.1 MB |
-| Mobile/Scenery | 14 | 30.8 MB |
-| Mobile/Space | 7 | 25.0 MB |
-| **Total** | **185** | **277.9 MB** |
+| Mobile/Misc | 9 | 23.4 MB |
+| Mobile/Nature | 26 | 57.2 MB |
+| Mobile/Space | 8 | 29.8 MB |
+| **Total** | **195** | **313.6 MB** |
 
 <!-- WALLPAPER-STATS:END -->
 
