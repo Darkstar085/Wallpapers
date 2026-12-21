@@ -1,8 +1,7 @@
-# 🖼️ Wallpapers
+# Wallpapers
 
 <p align="center">
-  <strong>A curated collection of wallpapers for mobile devices.</strong><br>
-  <sub>Simple · Clean · Organized</sub>
+  <strong>A collection of mobile wallpapers sorted by category.</strong>
 </p>
 
 <p align="center">
@@ -12,91 +11,73 @@
 
 ---
 
-## ✨ Collection
-
-A growing collection of mobile wallpapers organized into focused categories.
+## Collection
 
 | Category | Description |
 |---|---|
-| 🎨 **Abstract** | Abstract and artistic compositions |
-| 🐾 **Animals** | Wildlife and animal wallpapers |
-| 🎌 **Anime** | Anime and animated artwork |
-| 🖤 **Black** | Dark and black-focused wallpapers |
-| 🚗 **Cars** | Automotive wallpapers |
-| 🎬 **Cartoons** | Classic and 3D cartoon characters |
-| 🌸 **Flowers** | Floral and botanical wallpapers |
-| 🛕 **Gods** | Deities and spiritual artwork |
-| 🧩 **Misc** | Wallpapers outside the main categories |
-| 🌿 **Nature** | Landscapes, scenery, plants, and skies |
-| 🌌 **Space** | Space, planets, and cosmic artwork |
+| **Abstract** | Abstract and artistic compositions |
+| **Animals** | Wildlife and animal wallpapers |
+| **Anime** | Anime and animated artwork |
+| **Black** | Dark and black-focused wallpapers |
+| **Cars** | Automotive wallpapers |
+| **Cartoons** | Classic and 3D cartoon characters |
+| **Flowers** | Floral and botanical wallpapers |
+| **Gods** | Deities and spiritual artwork |
+| **Misc** | Wallpapers outside the main categories |
+| **Nature** | Landscapes, scenery, plants, and skies |
+| **Space** | Space, planets, and cosmic artwork |
 
-## 📱 Mobile
+## Mobile
 
-All wallpapers are available under:
+All wallpapers live under `Mobile/<Category>/`.
 
-`Mobile/<Category>/`
+Supported formats: `JPG` · `JPEG` · `PNG` · `WebP` (original formats are preserved).
 
-Supported formats:
+## How It Works
 
-`JPG` · `JPEG` · `PNG` · `WebP`
+1. Add a wallpaper to the right `Mobile/<Category>/` folder.
+2. GitHub Actions checks the image format, dimensions, and file size.
+3. Optimization runs only when the output file is smaller.
+4. The original image format stays unchanged.
+5. Each file gets a category-and-hash filename.
+6. Duplicate images are rejected.
+7. Thumbnails, `api/wallpapers.json`, and folder stats update automatically.
 
-Original image formats are preserved.
+## File Naming
 
-## 🔄 How It Works
+Wallpapers use category-based, content-derived filenames so each name matches the image content.
 
-1. Add a wallpaper to the appropriate `Mobile/<Category>/` directory.
-2. GitHub Actions validates the image, format, dimensions, and file size.
-3. Optimization is applied only when the optimized file is smaller.
-4. The original image format is preserved.
-5. A content-based filename is generated from the final image.
-6. Duplicate content is rejected.
-7. The catalogue and collection statistics are updated automatically.
+Example: `Mobile/Anime/anime-0a006fa1.jpg`
 
-## 🧩 File Naming
+## Catalogue API
 
-Wallpapers use category-based, content-derived filenames.
-
-Example:
-
-`Mobile/Anime/anime-0a006fa1.jpg`
-
-The hash is derived from the final image content, keeping filenames deterministic and tied to the actual wallpaper.
-
-## 🗂️ Catalogue API
-
-The generated catalogue is available at:
-
-`api/wallpapers.json`
-
-Each wallpaper entry contains metadata such as:
+The generated catalogue lives at `api/wallpapers.json` and includes:
 
 - ID and title
 - Category and device
 - Width, height, and aspect ratio
 - Orientation and format
-- Repository path and raw URL
+- Repository path, raw URL, and thumbnail URL (`thumb_url`)
 - Filename and file size
 
-The catalogue can be consumed by apps and other projects without scanning the repository.
+Apps can read this JSON directly instead of scanning the repository.
 
-## 🤖 GitHub Actions
+## GitHub Actions
 
-Repository maintenance is handled automatically through GitHub Actions.
+Pushes touching `Mobile/` or `.github/scripts/wallpapers.py` trigger the maintenance workflow. Manual runs use repair mode to rename pending files, sync thumbnails, and refresh the catalog without touching filenames that already match.
 
-Pushes affecting `Mobile/` or the maintenance script trigger processing. Manual runs use an idempotent repair mode so they can be repeated without unnecessarily changing already-canonical filenames.
-
-## 📌 Contribution Guidelines
+## Contribution Guidelines
 
 To add a wallpaper:
 
-- Place it under the appropriate `Mobile/<Category>/` directory.
+- Place it under the right `Mobile/<Category>/` folder.
 - Use JPG/JPEG, PNG, or WebP.
-- Keep individual files at or below 50 MiB.
+- Keep each file at or below 50 MiB.
 - Avoid duplicate images.
-- Prefer an existing category instead of creating a new one unnecessarily.
-- Let the repository automation handle naming, optimization, catalogue updates, and statistics.
+- Use an existing category when one fits.
+- Let GitHub Actions handle naming, optimization, thumbnails, and stats.
 
-## 🛠️ Repository Structure
+## Repository Structure
 
 ```
 Mobile/
@@ -112,12 +93,15 @@ Mobile/
 ├── Nature/
 └── Space/
 
+Thumbnails/
+└── Mobile/
+
 api/
 └── wallpapers.json
 ```
 
 <!-- WALLPAPER-STATS:START -->
-## 📊 Collection Stats
+## Collection Stats
 
 | Folder | Files | Size |
 |---|---:|---:|
@@ -136,6 +120,6 @@ api/
 
 <!-- WALLPAPER-STATS:END -->
 
-## 📄 License
+## License
 
 See [LICENSE](LICENSE) for ownership, attribution, and third-party licensing terms.

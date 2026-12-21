@@ -212,6 +212,12 @@ def sync_thumbnails(files: list[Path]) -> None:
         for existing in THUMB_ROOT.rglob("*.webp"):
             if existing not in expected:
                 existing.unlink(missing_ok=True)
+        for directory in sorted(
+            (p for p in THUMB_ROOT.rglob("*") if p.is_dir()),
+            reverse=True,
+        ):
+            if not any(directory.iterdir()):
+                directory.rmdir()
     created = 0
     for source in files:
         dest = thumbnail_path_for(source)
@@ -289,7 +295,6 @@ def format_size(size: int) -> str:
         if value < 1024 or unit == "GB":
             return f"{value:.1f} {unit}"
         value /= 1024
-    return f"{value:.1f} GB"
 
 
 def update_readme(stats: list[tuple[str, int, int]]) -> None:
@@ -297,7 +302,7 @@ def update_readme(stats: list[tuple[str, int, int]]) -> None:
     text = readme.read_text(encoding="utf-8") if readme.exists() else "# Wallpapers\n"
     begin = "<!-- WALLPAPER-STATS:START -->"
     finish = "<!-- WALLPAPER-STATS:END -->"
-    rows = ["## 📊 Collection Stats", "", "| Folder | Files | Size |", "|---|---:|---:|"]
+    rows = ["## Collection Stats", "", "| Folder | Files | Size |", "|---|---:|---:|"]
     total_files = 0
     total_size = 0
     for category, count, size in stats:
@@ -316,7 +321,7 @@ def update_readme(stats: list[tuple[str, int, int]]) -> None:
     log(f"README updated with {len(stats)} folder stats.")
 
 
-def build_message(added: list[Path], stats: list[tuple[str, int, int]]) -> str:
+def build_message(added: list[Path], stats: list[tuple[str, int, int]], renamed: int = 0) -> str:
     lines: list[str] = []
     if added:
         by_category: dict[str, list[Path]] = {}
@@ -333,6 +338,9 @@ def build_message(added: list[Path], stats: list[tuple[str, int, int]]) -> str:
                     lines.append(f"  - {path.name} · {width}x{height} · {mb:.1f} MB")
                 except (ValueError, FileNotFoundError):
                     pass
+    elif renamed:
+        subject = f"chore(wallpapers): rename {renamed} wallpaper{'s' if renamed != 1 else ''}"
+        lines.append("- Normalize filenames and refresh thumbnails, catalog, and folder stats.")
     else:
         subject = "chore(wallpapers): update wallpaper collection"
         lines.append("- Normalize filenames and optimize images without changing their original formats.")
@@ -356,22 +364,22 @@ def main() -> int:
     log(f"Starting '{args.command}' for commit {commit}")
     if args.command == "process":
         processed = process_new(commit)
-        process_pending()
+        renamed = process_pending()
         catalog, stats = scan_collection()
         write_catalog(Path("api/wallpapers.json"), catalog)
         update_readme(stats)
         Path(".wallpaper-commit-message").write_text(
-            build_message(processed, stats) + "\n",
+            build_message(processed, stats, len(renamed)) + "\n",
             encoding="utf-8",
         )
         log("Wallpaper processing complete.")
     elif args.command == "repair":
-        process_pending()
+        renamed = process_pending()
         catalog, stats = scan_collection()
         write_catalog(Path("api/wallpapers.json"), catalog)
         update_readme(stats)
         Path(".wallpaper-commit-message").write_text(
-            build_message([], stats) + "\n",
+            build_message([], stats, len(renamed)) + "\n",
             encoding="utf-8",
         )
         log("Wallpaper repair complete.")
@@ -410,7 +418,7 @@ def process_path(original: Path) -> Path:
     return path
 
 
-def process_pending() -> None:
+def process_pending() -> list[Path]:
     files = image_files()
     pending = []
     for p in files:
@@ -421,9 +429,11 @@ def process_pending() -> None:
         if p.name != canonical_name(p, content_sha(p), fmt):
             pending.append(p)
     log(f"Found {len(pending)} wallpaper(s) pending rename.")
+    changed = []
     for index, original in enumerate(pending, 1):
         log(f"Processing [{index}/{len(pending)}] {original}")
-        process_path(original)
+        changed.append(process_path(original))
+    return changed
 
 def process_new(commit: str) -> list[Path]:
     added = git_added_paths(commit)

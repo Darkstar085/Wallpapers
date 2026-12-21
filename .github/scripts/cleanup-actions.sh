@@ -2,6 +2,7 @@
 set -euo pipefail
 
 DAYS="${DAYS:-30}"
+REPO="${GITHUB_REPOSITORY:-Darkstar085/Wallpapers}"
 DRY_RUN=1
 
 while [[ $# -gt 0 ]]; do
@@ -27,17 +28,17 @@ while IFS=$'\t' read -r id created name; do
     if (( DRY_RUN )); then
       echo "Would delete run $id: $name"
     else
-      if ! gh run delete "$id" --repo Darkstar085/Wallpapers; then
+      if ! gh run delete "$id" --repo "$REPO"; then
         echo "Run $id is already gone or could not be deleted; continuing."
       fi
     fi
   fi
-done < <(gh run list --repo Darkstar085/Wallpapers --limit 1000 --json databaseId,createdAt,name --jq '.[] | [.databaseId, .createdAt, .name] | @tsv')
+done < <(gh run list --repo "$REPO" --limit 1000 --json databaseId,createdAt,name --jq '.[] | [.databaseId, .createdAt, .name] | @tsv')
 
 if (( DRY_RUN )); then
   echo "Would clear GitHub Actions caches after run cleanup."
 else
-  if ! gh cache delete --all --repo Darkstar085/Wallpapers; then
+  if ! gh cache delete --all --repo "$REPO"; then
     echo "No Actions caches found or caches could not be deleted; continuing."
   fi
 fi
